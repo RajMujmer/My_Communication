@@ -83,7 +83,8 @@ label{display:block;margin:8px 0 2px;color:var(--mute);font-size:13px}
 <label for="sLvl">Level (questions, dictation, flashcards)</label><select id="sLvl"><option value="all">All levels</option><option value="A1">A1 beginner</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option></select>
 <label for="sHi">Hindi hints</label><select id="sHi"><option value="1">On</option><option value="0">Off</option></select>
 <label for="sFs">Text size</label><input type="range" id="sFs" min="14" max="22">
-<label for="sDel">Auto-delete sessions older than</label><select id="sDel"><option value="0">Never</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
+<label for="sDel">Auto-delete sessions older than</label><select id="sDel"><option value="0">Never</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select>
+<p class="row"><button class="btn s" id="mTest">Test connection</button><button class="btn" id="mDl">Download model now</button></p><p id="mMsg" class="mute"></p></div>
 <div class="card"><h2>PIN lock and encryption</h2><small>With a PIN, saved data is encrypted (AES-GCM) on this device. Use 6 or more digits.</small><input id="nPin" type="password" inputmode="numeric" placeholder="New PIN" autocomplete="off" style="margin-top:8px"><p class="row"><button class="btn" id="pSet">Set PIN</button><button class="btn s" id="pOff">Remove PIN</button></p><p id="pMsg" class="mute"></p></div>
 <div class="card"><h2>Credits</h2><small>Vocabulary, idioms, phrasal verbs, collocations, confusing words and most example sentences: <a style="color:var(--b)" href="https://englishcue.app/datasets">English teaching datasets</a> by EnglishCue, licensed <a style="color:var(--b)" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Speaking questions, phrasebook, minimal pairs and grammar rules were written for this app. Content may contain mistakes, so verify anything important.</small></div>
 <div class="card"><h2>Your data</h2><p class="row"><button class="btn s" id="exp">Export JSON</button><button class="btn d" id="wipe">Delete everything</button></p></div>
@@ -151,15 +152,20 @@ function analyzeAudio(a){const F=800,r=[];for(let i=0;i+F<=a.length;i+=F){let s=
  let f=r.findIndex(x=>x>thr),l=r.length-1-[...r].reverse().findIndex(x=>x>thr);if(f<0)return{speech:0,pauses:0,longPauses:0};
  let run=0,p=0,lp=0;for(let i=f;i<=l;i++){if(r[i]<=thr)run++;else{if(run>=14)p++;if(run>=30)lp++;run=0}}
  return{speech:Math.max(1,(l-f+1)*.05),pauses:p,longPauses:lp}}
-const WSRC=`import {pipeline} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3';
-let p,nm;self.onmessage=async e=>{const m=e.data;try{
-if(m.t==='load'){if(!p||nm!==m.model){nm=m.model;p=await pipeline('automatic-speech-recognition',m.model,{device:'wasm',progress_callback:x=>self.postMessage({t:'prog',x})})}self.postMessage({t:'ready'})}
-if(m.t==='run'){const r=await p(m.audio,{chunk_length_s:30,stride_length_s:5});self.postMessage({t:'text',text:r.text})}
-}catch(err){self.postMessage({t:'err',msg:String(err&&err.message||err)})}}`;
-let wk,rs;
-function call(m){return new Promise((ok,no)=>{if(!wk){wk=new Worker(URL.createObjectURL(new Blob([WSRC],{type:'text/javascript'})),{type:'module'});
- wk.onmessage=e=>{const d=e.data;if(d.t==='prog'){const x=d.x;if(x.status==='progress'){$('#pb').hidden=false;$('#pbi').style.width=(x.progress||0)+'%';$('#rs').textContent='Downloading model (first time only): '+Math.round(x.progress||0)+'%'}}else if(d.t==='err')rs.no(new Error(d.msg));else rs.ok(d)};
- wk.onerror=()=>rs&&rs.no(new Error('Worker failed to start'))}rs={ok,no};wk.postMessage(m)})}
+let wk,rs,PG=null;
+function prog(x){const f=(x.file||'').split('/').pop(),set=PG||(t=>$('#rs').textContent=t);
+ if(x.status==='progress'){if(!PG){$('#pb').hidden=false;$('#pbi').style.width=(x.progress||0)+'%'}set('Downloading '+f+': '+Math.round(x.progress||0)+'%')}
+ else if(x.status==='initiate'||x.status==='download')set('Starting '+f+'…');
+ else if(x.status==='done')set('Downloaded '+f);
+ else if(x.status==='ready')set('Model ready…');
+ else if(x.status==='wait')set('Still loading after 25 seconds with no download. Check your internet, then open Privacy → Test connection.')}
+function call(m){return new Promise((ok,no)=>{
+ if(!wk){try{wk=new Worker('whisper-worker.js',{type:'module'})}catch(e){return no(e)}
+  wk.onmessage=e=>{const d=e.data;if(d.t==='prog')prog(d.x);else if(d.t==='err')rs.no(new Error(d.msg));else rs.ok(d)};
+  wk.onerror=e=>{wk=null;rs&&rs.no(new Error('Model worker failed to start ('+(e.message||'could not load whisper-worker.js or the library from jsDelivr')+')'))}}
+ const tm=m.t==='load'?setTimeout(()=>prog({status:'wait'}),25000):0;
+ rs={ok:v=>{clearTimeout(tm);ok(v)},no:v=>{clearTimeout(tm);no(v)}};wk.postMessage(m)})}
+async function ping(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),10000),s=Date.now();try{const r=await fetch(u,{signal:c.signal,cache:'no-store'});clearTimeout(t);return(r.ok?'OK':'HTTP '+r.status)+' ('+(Date.now()-s)+' ms)'}catch(e){clearTimeout(t);return'FAILED ('+(e.name==='AbortError'?'timeout after 10 s':'blocked or offline')+')'}}
 
 /* recording */
 let st='idle',mr,chunks,stream,an,ac,t0,tim,vraf,sr,liveTxt='',lastURL;
@@ -256,6 +262,8 @@ $('#pOff').onclick=async()=>{K=null;await persist();$('#pMsg').textContent='PIN 
 $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.download='speak-coach-data.json';a.click()};
 $('#wipe').onclick=()=>{if($('#wipe').dataset.c){try{localStorage.clear()}catch(e){}caches&&caches.keys().then(k=>k.forEach(x=>caches.delete(x)));location.reload()}else{$('#wipe').dataset.c=1;$('#wipe').textContent='Tap again to confirm delete';setTimeout(()=>{$('#wipe').textContent='Delete everything';delete $('#wipe').dataset.c},4000)}};
 
+$('#mTest').onclick=async()=>{$('#mMsg').textContent='Testing…';const a=await ping('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3/package.json'),b=await ping('https://huggingface.co/'+D.set.model+'/resolve/main/config.json');$('#mMsg').innerHTML='Library host (jsDelivr): <b>'+a+'</b><br>Model host (Hugging Face): <b>'+b+'</b><br><small>If one says FAILED, your network, a school/office filter or an ad-blocker is blocking it. Try another network or pause the blocker for this site.</small>'};
+$('#mDl').onclick=async()=>{PG=t=>$('#mMsg').textContent=t;$('#mDl').disabled=true;$('#mMsg').textContent='Starting…';try{await call({t:'load',model:D.set.model});$('#mMsg').textContent='Ready for offline use ✅ ('+D.set.model.split('/')[1]+')'}catch(e){$('#mMsg').textContent='Failed: '+e.message}PG=null;$('#mDl').disabled=false};
 async function start(){D.set=Object.assign(D0().set,D.set);prune();settings();chips();plan();const g=D.goal;if(g){$('#gT').value=g.t;$('#gD').value=g.d}
  try{const [q,p,x,h,r]=await Promise.all(['questions','pairs','sentences','phrases','rules'].map(J));QS=q;PA=p;SE=x;PH=h;GR=r.gr.map(y=>[new RegExp(y[0],'i'),y[1],y[2]]);TONE=r.tone.map(y=>[new RegExp(y[0],'i'),y[1]])}
  catch(e){$('#rs').innerHTML='<span class="bad">Could not load the learning data. Open this app from its https link, not by double-clicking the file.</span>'}
