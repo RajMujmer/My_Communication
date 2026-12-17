@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Air Board: draw and present with your hands</title>
+<style>
+:root{--bg:#e9eef2;--ink:#14263d;--panel:#fff;--mark:#d6246e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101b2b;--ink:#e6eef7;--panel:#1b2a40;--mark:#ff5c9d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto}
+h1{margin:0 0 8px;font-size:1.5rem}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+button,.file{font:inherit;padding:6px 14px;border:2px solid var(--ink);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#stage{position:relative;aspect-ratio:4/3;background:#fff;border:2px solid var(--ink);border-radius:8px;overflow:hidden}
+#stage canvas,#stage video{position:absolute;inset:0;width:100%;height:100%}
+video{transform:scaleX(-1);object-fit:cover}
+#stage video{opacity:.45}
+#stage.present video{inset:auto 8px 8px auto;width:22%;height:auto;opacity:.9;border-radius:6px;z-index:2}
+#ink{z-index:1}
+#status{min-height:1.5em;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Air Board</h1>
+<div class="bar">
+  <button id="start">Start camera</button>
+  <button id="stop" disabled>Stop camera</button>
+  <button id="drawBtn" aria-pressed="true">Draw</button>
+  <button id="presentBtn" aria-pressed="false">Present</button>
+  <label class="file">Open slides <input id="files" type="file" accept="application/pdf,image/*" multiple></label>
+</div>
+<div class="bar">
+  <label>Pen <input id="color" type="color" value="#d6246e"></label>
+  <label>Size <input id="size" type="range" min="2" max="20" value="6"></label>
+  <button id="undo">Undo</button>
+  <button id="clear">Clear</button>
+  <button id="prev">Previous slide</button>
+  <button id="next">Next slide</button>
+  <button id="save">Save image</button>
+</div>
+<div id="stage">
+  <canvas id="base" width="960" height="720"></canvas>
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="ink" width="960" height="720"></canvas>
+</div>
+<p id="status" role="status">Press Start camera. Video stays on your device.</p>
+<p><b>Draw:</b> pinch thumb and index finger to draw, hold an open palm over lines to erase.<br>
+<b>Present:</b> thumbs up for next slide, thumbs down for previous, point up for a laser dot, pinch to annotate.</p>
+</main>
+<script type="module">
+const CDN='https://cdn.jsdelivr.net/npm/';
+const $=id=>document.getElementById(id);
+const video=$('video'),base=$('base'),ink=$('ink'),stage=$('stage');
+const bctx=base.getContext('2d'),ctx=ink.getContext('2d');
+let mode='draw',slides=[],page=0,stroke=null,cursor=null,recognizer;
+let held='',since=0,fired=false,lastTime=-1,pinching=false,frame=0;
+const boards={};
+const key=()=>mode==='draw'?'draw':'slide'+page;
+const strokes=()=>boards[key()]??=[];
+const say=t=>{ if($('status').textContent!==t) $('status').textContent=t; };
+
+function render(){
+  const W=ink.width,H=ink.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.lineCap=ctx.lineJoin='round';
+  for(const s of strokes()){
+    ctx.strokeStyle=s.color;ctx.lineWidth=s.size;ctx.beginPath();
+    s.points.forEach((p,i)=>i?ctx.lineTo(p.x*W,p.y*H):ctx.moveTo(p.x*W,p.y*H));
+    ctx.stroke();
+  }
+  if(cursor){
+    ctx.fillStyle=cursor.color;ctx.beginPath();
+    ctx.arc(cursor.x*W,cursor.y*H,cursor.r,0,7);ctx.fill();
+  }
+}
+function drawSlide(){
+  bctx.fillStyle='#fff';bctx.fillRect(0,0,base.width,base.height);
+  if(mode!=='present')return;
+  const img=slides[page];
+  if(!img){
+    bctx.fillStyle='#14263d';bctx.font='28px system-ui';bctx.textAlign='center';
+    bctx.fillText('Open a PDF or images to begin',base.width/2,base.height/2);
+    return;
+  }
+  const k=Math.min(base.width/img.width,base.height/img.height);
+  const w=img.width*k,h=img.height*k;
+  bctx.drawImage(img,(base.width-w)/2,(base.height-h)/2,w,h);
+}
+function refresh(){stroke=null;drawSlide();render();}
+function setMode(m){
+  mode=m;cursor=null;
+  stage.classList.toggle('present',m==='present');
+  $('drawBtn').setAttribute('aria-pressed',m==='draw');
+  $('presentBtn').setAttribute('aria-pressed',m==='present');
+  refresh();
+}
+function go(step){
+  if(mode!=='present'||!slides.length)return;
+  page=Math.max(0,Math.min(slides.length-1,page+step));
+  refresh();say(`Slide ${page+1} of ${slides.length}`);
+}
+
+async function loadSlides(files){
+  try{
+    say('Loading slides…');
+    const out=[];
+    for(const f of [...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))){
+      if(f.type==='application/pdf'){
+        const pdfjs=await import(CDN+'pdfjs-dist@4.4.168/build/pdf.min.mjs');
+        pdfjs.GlobalWorkerOptions.workerSrc=CDN+'pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
+        const pdf=await pdfjs.getDocument({data:await f.arrayBuffer()}).promise;
+        for(let n=1;n<=pdf.numPages;n++){
+          const pg=await pdf.getPage(n);
+          const vp=pg.getViewport({scale:1.5});
+          const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+          await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+          out.push(c);
+        }
+      }else out.push(await createImageBitmap(f));
+    }
+    slides=out;page=0;
+    for(const k in boards) if(k!=='draw') delete boards[k];
+    setMode('present');say(`${slides.length} slides ready`);
+  }catch(e){say('Could not open that file: '+e.message);}
+}
+
+async function start(){
+  $('start').disabled=true;
+  try{
+    say('Loading hand model…');
+    const {FilesetResolver,GestureRecognizer}=await import(CDN+'@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const fileset=await FilesetResolver.forVisionTasks(CDN+'@mediapipe/tasks-vision@0.10.14/wasm');
+    recognizer=await GestureRecognizer.createFromOptions(fileset,{
+      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task'},
+      runningMode:'VIDEO',numHands:1
+    });
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:960,height:720,facingMode:'user'}});
+    await video.play();
+    $('stop').disabled=false;
+    // Match the board to the camera shape so ink lines up with your finger
+    base.width=ink.width=video.videoWidth;
+    base.height=ink.height=video.videoHeight;
+    stage.style.aspectRatio=`${video.videoWidth}/${video.videoHeight}`;
+    refresh();say('Show one hand to the camera');
+    loop();
+  }catch(e){stop();say('Could not start: '+e.message);}
+}
+
+function stop(){
+  cancelAnimationFrame(frame);
+  video.srcObject?.getTracks().forEach(t=>t.stop()); // turns the camera off
+  video.srcObject=null;
+  recognizer?.close();recognizer=null;
+  stroke=cursor=null;held='';pinching=false;lastTime=-1;
+  $('start').disabled=false;$('stop').disabled=true;
+  render();say('Camera is off');
+}
+
+function loop(){
+  if(video.currentTime!==lastTime){
+    lastTime=video.currentTime;
+    handle(recognizer.recognizeForVideo(video,performance.now()));
+  }
+  frame=requestAnimationFrame(loop);
+}
+
+function handle(res){
+  const lm=res.landmarks[0];
+  if(!lm){stroke=cursor=null;held='';pinching=false;render();return;}
+  // Mirror the view. In Present mode, stretch the middle so edges are easy to reach
+  const m=mode==='present'?0.15:0;
+  const clamp=v=>Math.max(0,Math.min(1,(v-m)/(1-2*m)));
+  const at=p=>({x:clamp(1-p.x),y:clamp(p.y)});
+  const dist=(a,b)=>Math.hypot((a.x-b.x)*video.videoWidth,(a.y-b.y)*video.videoHeight);
+  const ratio=dist(lm[4],lm[8])/dist(lm[0],lm[9]); // independent of hand distance
+  pinching=ratio<(pinching?0.4:0.28);               // two thresholds stop flicker
+  const g=res.gestures[0]?.[0];
+  const name=!pinching&&g&&g.score>0.6?g.categoryName:'';
+  const tip=at(lm[8]);
+  cursor={...tip,r:6,color:$('color').value};
+
+  if(pinching){
+    if(!stroke){
+      stroke={color:$('color').value,size:+$('size').value,points:[tip]};
+      strokes().push(stroke);
+    }else{
+      const last=stroke.points.at(-1); // smoothing reduces hand shake
+      stroke.points.push({x:(last.x+tip.x)/2,y:(last.y+tip.y)/2});
+    }
+  }else stroke=null;
+
+  if(name==='Open_Palm'){
+    const c=at(lm[9]);
+    boards[key()]=strokes().filter(s=>!s.points.some(p=>Math.hypot((p.x-c.x)*ink.width,(p.y-c.y)*ink.height)<40));
+    cursor={...c,r:40,color:'#8886'};
+  }
+  if(mode==='present'&&name==='Pointing_Up') cursor={...tip,r:12,color:'#ff1f1fcc'};
+
+  // Slide gestures must be held for 0.6 s and fire once
+  if(name!==held){held=name;since=performance.now();fired=false;}
+  if(!fired&&performance.now()-since>600){
+    if(name==='Thumb_Up'){go(1);fired=true;}
+    if(name==='Thumb_Down'){go(-1);fired=true;}
+  }
+  render();
+}
+
+$('start').onclick=start;
+$('stop').onclick=stop;
+$('drawBtn').onclick=()=>setMode('draw');
+$('presentBtn').onclick=()=>setMode('present');
+$('files').onchange=e=>e.target.files.length&&loadSlides(e.target.files);
+$('undo').onclick=()=>{strokes().pop();refresh();};
+$('clear').onclick=()=>{boards[key()]=[];refresh();};
+$('prev').onclick=()=>go(-1);
+$('next').onclick=()=>go(1);
+$('save').onclick=()=>{
+  const c=document.createElement('canvas');c.width=ink.width;c.height=ink.height;
+  const x=c.getContext('2d');
+  cursor=null;render();x.drawImage(base,0,0);x.drawImage(ink,0,0);
+  const a=document.createElement('a');a.download='air-board.png';a.href=c.toDataURL();a.click();
+};
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1);});
+refresh();
+</script>
+</body>
+</html>
