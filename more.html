@@ -1048,7 +1048,7 @@
       let activeRules = GRAMMAR_RULES.map((r, i) => ({ id: 'gr_def_' + i, regex: r.regex, replace: r.replace, enTip: `${r.title}: ${r.note}`, hiTip: r.note }));
       let activeLibraries = JSON.parse(JSON.stringify(DEFAULT_LIBRARIES));
       const dataLoadStatus = {
-        vocab: { file: 'vocab.json', source: 'fallback', count: activeVocab.length },
+        vocab: { file: 'data/vocab.json', source: 'fallback', count: activeVocab.length },
         phrases: { file: 'phrases.json', source: 'fallback', count: activePhrases.length },
         rules: { file: 'rules.json', source: 'fallback', count: activeRules.length },
         collocations: { file: 'collocations.json', source: 'fallback', count: activeLibraries.collocations.length },
