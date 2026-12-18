@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FluentForge: private English practice</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="lock" id="lock" hidden><div class="box"><h2>🔒 FluentForge is locked</h2><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"><p><button class="pri" id="unl">Unlock</button></p><p id="lerr" class="bad"></p></div></div>
+<header><b class="logo">Fluent<i>Forge</i></b><span id="chips"></span></header>
+<main>
+<section id="p-learn" class="tab on">
+ <div class="row"><select id="deck" aria-label="Deck"></select><select id="lvl" aria-label="Level"><option value="">All levels</option><option>A1</option><option>A2</option><option>B1</option><option>B2</option></select><input id="q" type="search" placeholder="Search cards" maxlength="40" aria-label="Search cards"></div>
+ <div class="box card" id="card" tabindex="0" aria-live="polite"></div>
+ <div class="row"><button id="again">Again (1)</button><button id="flip">Flip (Space)</button><button class="pri" id="good">Got it (2)</button><button id="spk" aria-label="Speak">🔊</button><button id="sv" aria-label="Save card">☆</button></div>
+ <p class="mute" id="cinfo"></p>
+</section>
+<section id="p-speak" class="tab">
+ <div class="box"><div class="row"><select id="scn" aria-label="Scenario"></select><button id="nq">New prompt</button></div><p class="big" id="prompt"></p></div>
+ <div class="box"><h3>One-minute talk (JAM)</h3><div class="row"><b id="clock">60s</b><div class="bar"><i id="jb"></i></div><button class="pri" id="jam">Start</button></div>
+  <div class="row"><button id="rec">🎙 Record</button><audio id="aud" controls hidden></audio></div>
+  <p class="mute">Recordings stay in memory only and vanish when you close the page.</p>
+  <label class="mute"><input type="checkbox" id="okstt"> Live captions: I understand my voice is sent to my browser’s speech service (for example Google)</label>
+  <div class="row"><button id="stt" disabled>Start live captions</button></div>
+  <p id="tr" class="mute"></p><div id="sres"></div></div>
+</section>
+<section id="p-write" class="tab">
+ <div class="box"><h3>Check my writing</h3><textarea id="draft" maxlength="3000" rows="5" placeholder="Paste an email or message. It is checked on this device."></textarea><div class="row"><button class="pri" id="chk">Check</button><button id="clr">Clear</button></div><div id="wres"></div></div>
+ <div class="box"><h3>Phrasebook</h3><select id="pcat" aria-label="Category"></select><div id="plist"></div></div>
+</section>
+<section id="p-listen" class="tab">
+ <div class="box"><h3>Dictation</h3><div class="row"><button id="dplay">🔊 Play</button><button id="dslow">🐢 Slow</button><button id="dnew">New sentence</button></div><textarea id="din" rows="2" maxlength="300" placeholder="Type what you hear"></textarea><div class="row"><button class="pri" id="dchk">Check</button></div><p id="dout"></p></div>
+ <div class="box"><h3>Minimal pairs quiz</h3><div class="row"><button id="mplay">🔊 Play</button><span id="mopts"></span></div><p id="mfb" class="mute"></p></div>
+</section>
+<section id="p-me" class="tab">
+ <div class="box"><h3>Progress</h3><div class="tiles" id="tiles"></div></div>
+ <div class="box"><h3>Saved cards</h3><div id="saved"></div></div>
+ <div class="box"><h3>Settings</h3><label><input type="checkbox" id="sh"> Show Hindi hints</label><label><input type="checkbox" id="sd"> Dark mode</label></div>
+ <div class="box"><h3>Security</h3><p class="mute">No accounts, no tracking, no uploads. Progress is stored only in this browser. A PIN encrypts it (AES-GCM) and locks the app after 5 idle minutes. A forgotten PIN cannot be recovered.</p><input id="npin" type="password" inputmode="numeric" autocomplete="off" placeholder="New PIN (6 or more digits)"><div class="row"><button id="pset">Set PIN</button><button id="poff">Remove PIN</button></div><p id="pmsg" class="mute"></p></div>
+ <div class="box"><h3>Backup and data</h3><div class="row"><button id="exp">Export</button><label class="btn">Import<input id="imp" type="file" accept="application/json" hidden></label><button id="wipe" class="danger">Delete everything</button></div><p id="dstat" class="mute"></p></div>
+</section>
+</main>
+<nav id="nav"><button class="on" data-t="learn"><span>🧠</span>Learn</button><button data-t="speak"><span>🎙</span>Speak</button><button data-t="write"><span>✍️</span>Write</button><button data-t="listen"><span>🎧</span>Listen</button><button data-t="me"><span>📊</span>Me</button></nav>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
