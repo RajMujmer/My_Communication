@@ -27,6 +27,7 @@
   <div class="row"><button id="stt" disabled>Start live captions</button></div>
   <p id="tr" class="mute"></p><div id="sres"></div></div>
 </section>
+<section id="p-sim" class="tab"><div class="box" id="simbox"></div></section>
 <section id="p-write" class="tab">
  <div class="box"><h3>Check my writing</h3><textarea id="draft" maxlength="3000" rows="5" placeholder="Paste an email or message. It is checked on this device."></textarea><div class="row"><button class="pri" id="chk">Check</button><button id="clr">Clear</button></div><div id="wres"></div></div>
  <div class="box"><h3>Phrasebook</h3><select id="pcat" aria-label="Category"></select><div id="plist"></div></div>
@@ -43,7 +44,7 @@
  <div class="box"><h3>Backup and data</h3><div class="row"><button id="exp">Export</button><label class="btn">Import<input id="imp" type="file" accept="application/json" hidden></label><button id="wipe" class="danger">Delete everything</button></div><p id="dstat" class="mute"></p></div>
 </section>
 </main>
-<nav id="nav"><button class="on" data-t="learn"><span>🧠</span>Learn</button><button data-t="speak"><span>🎙</span>Speak</button><button data-t="write"><span>✍️</span>Write</button><button data-t="listen"><span>🎧</span>Listen</button><button data-t="me"><span>📊</span>Me</button></nav>
+<nav id="nav"><button class="on" data-t="learn"><span>🧠</span>Learn</button><button data-t="speak"><span>🎙</span>Speak</button><button data-t="sim"><span>🎯</span>Sim</button><button data-t="write"><span>✍️</span>Write</button><button data-t="listen"><span>🎧</span>Listen</button><button data-t="me"><span>📊</span>Me</button></nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 </body>
