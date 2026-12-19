@@ -10,13 +10,14 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearT
 const KEY=/^[a-z]{4,12}:\d{1,5}$/,DATE=/^\d{4}-\d\d-\d\d$/,SK='ff_state_v4';
 const DECKS={idioms:'Idioms',phrasal:'Phrasal verbs',vocab:'Vocabulary',collocations:'Collocations',confused:'Confusing words'};
 const FILL=['um','uh','uhm','hmm','like','basically','actually','literally','you know','i mean','kind of','sort of'];
-const D={decks:{},pairs:[],sent:[],qs:[],phr:{},gr:[],tone:[],err:[]};
-const def=()=>({cards:{},saved:[],days:[],xp:0,nw:{d:'',n:0,x:10},set:{lvl:'',hi:true,dark:matchMedia('(prefers-color-scheme: dark)').matches}});
+const D={decks:{},pairs:[],sent:[],qs:[],phr:{},gr:[],tone:[],sims:[],err:[]};
+const def=()=>({cards:{},saved:[],days:[],sims:{},xp:0,nw:{d:'',n:0,x:10},set:{lvl:'',hi:true,dark:matchMedia('(prefers-color-scheme: dark)').matches}});
 let S=def(),K=null,SALT=null;
 function sane(o){const s=def();if(!o||typeof o!=='object')return s;
  for(const[k,v]of Object.entries(o.cards&&typeof o.cards==='object'?o.cards:{}).slice(0,8000))if(KEY.test(k)&&v&&Number.isFinite(v.box)&&Number.isFinite(v.due))s.cards[k]={box:Math.min(5,Math.max(0,v.box|0)),due:v.due};
  s.saved=(Array.isArray(o.saved)?o.saved:[]).filter(k=>typeof k==='string'&&KEY.test(k)).slice(0,300);
  s.days=(Array.isArray(o.days)?o.days:[]).filter(d=>typeof d==='string'&&DATE.test(d)).slice(-400);
+ for(const[k,v]of Object.entries(o.sims&&typeof o.sims==='object'?o.sims:{}).slice(0,200))if(/^[a-z]{2,6}\d{1,3}$/.test(k)&&v&&Number.isFinite(v.best)){const c=x=>Math.min(100,Math.max(0,x|0));s.sims[k]={best:c(v.best),last:c(v.last),n:Math.min(9999,Math.max(0,v.n|0))}}
  s.xp=Number.isFinite(o.xp)?Math.max(0,Math.min(1e7,o.xp|0)):0;
  const n=o.nw&&typeof o.nw==='object'?o.nw:{};s.nw={d:DATE.test(n.d)?n.d:'',n:Math.min(500,n.n|0),x:Math.min(500,Math.max(10,(n.x|0)||10))};
  const e=o.set&&typeof o.set==='object'?o.set:{};s.set={lvl:['A1','A2','B1','B2'].includes(e.lvl)?e.lvl:'',hi:e.hi!==false,dark:!!e.dark};return s}
@@ -32,18 +33,19 @@ const head=()=>put($('#chips'),h('span',{class:'chip'},'🔥 '+streak()),h('span
 function mark(xp){if(!S.days.includes(day()))S.days.push(day());S.xp+=xp;save();head()}
 /* data (validated) */
 const fj=async n=>{const r=await fetch('data/'+n+'.json');if(!r.ok)throw new Error(n+' '+r.status);return r.json()};
-const cell=x=>String(x??'').slice(0,400);
+const cell=x=>String(x??'').slice(0,400),lg=x=>String(x??'').slice(0,900);
 const rx=a=>(Array.isArray(a)?a.slice(0,500):[]).flatMap(r=>{try{return[[new RegExp(cell(r[0]).slice(0,300),'gi'),cell(r[1]),cell(r[2])]]}catch(e){return[]}});
 async function loadCore(){
- for(const n of['questions','pairs','sentences','phrases','rules']){try{const j=await fj(n);
+ for(const n of['questions','pairs','sentences','phrases','rules','simulators']){try{const j=await fj(n);
   if(n==='questions')D.qs=j.slice(0,5000).map(r=>[cell(r[0]),cell(r[1]),cell(r[2])]);
   if(n==='pairs')D.pairs=j.slice(0,2000).map(r=>[cell(r[0]),cell(r[1])]);
   if(n==='sentences')D.sent=j.slice(0,30000).map(r=>[cell(r[0]),cell(r[1])]);
   if(n==='phrases')for(const k of Object.keys(j).slice(0,50))D.phr[cell(k)]=(Array.isArray(j[k])?j[k]:[]).slice(0,200).map(cell);
-  if(n==='rules'){D.gr=rx(j.gr);D.tone=rx(j.tone)}}catch(e){D.err.push(n)}}}
+  if(n==='rules'){D.gr=rx(j.gr);D.tone=rx(j.tone)}
+  if(n==='simulators')D.sims=(Array.isArray(j.roles)?j.roles:[]).slice(0,12).filter(r=>/^[a-z]{2,6}$/.test(r.id)).map(r=>({id:r.id,name:cell(r.name),icon:cell(r.icon),items:(Array.isArray(r.items)?r.items:[]).slice(0,30).filter(a=>Array.isArray(a)&&/^[a-z]{2,6}\d{1,3}$/.test(a[0])).map(a=>({id:a[0],title:cell(a[1]),lvl:cell(a[2]),mode:a[3]==='w'?'w':'s',sec:Math.min(600,Math.max(30,+a[4]||90)),sit:lg(a[5]),task:lg(a[6]),rub:(Array.isArray(a[7])?a[7]:[]).slice(0,10).map(x=>({l:cell(x[0]),re:cell(x[1]).slice(0,220)})),ph:(Array.isArray(a[8])?a[8]:[]).slice(0,8).map(cell),model:lg(a[9])}))}))}catch(e){D.err.push(n)}}}
 async function getDeck(n){if(!(n in DECKS))return null;if(!(n in D.decks)){try{D.decks[n]=(await fj(n)).slice(0,20000).map(r=>Array.from({length:6},(_,i)=>cell(Array.isArray(r)?r[i]:'')))}catch(e){D.decks[n]=null;D.err.push(n)}}return D.decks[n]}
 /* tabs */
-$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));$$('.tab').forEach(t=>t.classList.toggle('on',t.id==='p-'+b.dataset.t));if(b.dataset.t==='me')renderMe()};
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));$$('.tab').forEach(t=>t.classList.toggle('on',t.id==='p-'+b.dataset.t));if(b.dataset.t==='me')renderMe();if(b.dataset.t==='sim'&&!sCur&&!sT)simHome()};
 /* learn: flashcards with spaced repetition */
 let deck='idioms',cur=null,flipped=false;
 async function nextCard(){
@@ -121,7 +123,7 @@ $('#mplay').onclick=()=>mp?say(mp.t,.7):newMP();
 $('#mopts').onclick=e=>{const w=e.target.dataset.w;if(!w)return;if(w===mp.t){$('#mfb').textContent='Correct! +3 XP';mark(3);setTimeout(newMP,900)}else $('#mfb').textContent='Not quite. Listen again.'};
 /* me tab: stats, saved, settings, security, backup */
 async function renderMe(){const now=Date.now(),cs=Object.values(S.cards);
- put($('#tiles'),[['🔥 '+streak(),'day streak'],[S.xp,'XP'],[cs.filter(c=>c.box>=4).length,'well known'],[cs.filter(c=>c.due<=now).length,'due now'],[S.saved.length,'saved']].map(([a,b])=>h('div',{class:'tile'},h('b',{},a),h('small',{},b))));
+ put($('#tiles'),[['🔥 '+streak(),'day streak'],[S.xp,'XP'],[cs.filter(c=>c.box>=4).length,'well known'],[cs.filter(c=>c.due<=now).length,'due now'],[S.saved.length,'saved'],[Object.values(S.sims).reduce((a,v)=>a+v.n,0),'drills done']].map(([a,b])=>h('div',{class:'tile'},h('b',{},a),h('small',{},b))));
  const items=[];for(const k of S.saved){const[d,i]=k.split(':'),A=await getDeck(d),c=A&&A[+i];if(c)items.push(h('div',{class:'pl'},h('span',{},h('b',{},c[0]),' · '+c[1]),h('button',{'data-u':k,'aria-label':'Remove'},'✕')))}
  put($('#saved'),items.length?items:h('small',{class:'mute'},'Star a card to save it here.'));
  $('#sh').checked=S.set.hi;$('#sd').checked=S.set.dark;
@@ -136,6 +138,71 @@ $('#exp').onclick=()=>{const a=h('a',{href:URL.createObjectURL(new Blob([JSON.st
 $('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||f.size>2e6)return toast('File is too large');try{S=sane(JSON.parse(await f.text()));theme();await save();head();nextCard();renderMe();toast('Imported')}catch(x){toast('That file is not valid')}};
 let wp=0;$('#wipe').onclick=()=>{if(!wp){wp=1;$('#wipe').textContent='Tap again to confirm';setTimeout(()=>{wp=0;$('#wipe').textContent='Delete everything'},4000);return}
  try{localStorage.removeItem(SK)}catch(e){}(window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):Promise.resolve()).finally(()=>location.reload())};
+
+/* role simulators: timed spoken and written drills with rubric checklists */
+let sRole=null,sCur=null,sMode='s',sT=null,sLeft=0,sRec=null,sCaps=null,sSaid='',sT0=0,sChk=[],sSaved=false,sAUrl=null;
+const SC=()=>{const r=D.sims.find(x=>x.id===sRole);return r?r.items.filter(x=>okL(x.lvl)):[]};
+const findSc=id=>{for(const r of D.sims)for(const x of r.items)if(x.id===id)return x;return null};
+const secs=()=>sMode==='s'?sCur.sec:sCur.sec*2;
+function simHome(){sCur=null;const box=$('#simbox');
+ if(!D.sims.length)return put(box,h('p',{class:'bad'},'Simulator data not loaded. Upload data/simulators.json next to the other data files.'));
+ put(box,h('p',{class:'mute'},'Timed practice for real work situations. Pick a role, then a scenario.'),
+  h('div',{},D.sims.map(r=>h('button',{class:'rl'+(sRole===r.id?' on':''),'data-r':r.id},r.icon+' '+r.name))),
+  sRole?SC().map(x=>{const b=S.sims[x.id];return h('button',{class:'sc','data-s':x.id},h('b',{},x.title),b?h('span',{class:'best'},'Best '+b.best+'%'):'',h('br'),h('small',{},`${x.lvl} · ${x.mode==='w'?'✍️ written':'🎙 spoken'} · ${x.sec}s`))}):'')}
+function simDetail(){const s=sCur;
+ put($('#simbox'),h('button',{'data-a':'back'},'← All scenarios'),h('h3',{},s.title),
+  h('div',{class:'ctx'},h('b',{},'Situation: '),s.sit),h('div',{class:'ctx'},h('b',{},'Your task: '),s.task),
+  s.ph.length?h('div',{},h('small',{class:'mute'},'Useful phrases (tap to hear)'),h('div',{class:'row'},s.ph.map(p=>h('button',{class:'ph','data-say':p},p)))):'',
+  h('div',{class:'row'},h('b',{},'Answer by:'),h('button',{class:sMode==='s'?'on':'','data-m':'s'},'🎙 Speak'),h('button',{class:sMode==='w'?'on':'','data-m':'w'},'✍️ Write')),
+  sMode==='s'&&SR?h('label',{class:'mute'},h('input',{type:'checkbox',id:'simcc'}),'Live captions so the answer can be checked automatically (my voice is sent to my browser’s speech service)'):'',
+  h('p',{class:'mute'},`Time limit: ${secs()} seconds. The timer starts when you tap Start.`),h('button',{class:'pri','data-a':'start'},'Start timer'))}
+async function simStart(){
+ const cc=!!($('#simcc')&&$('#simcc').checked&&SR);sLeft=secs();sT0=Date.now();sSaid='';if(sAUrl){URL.revokeObjectURL(sAUrl);sAUrl=null}
+ put($('#simbox'),h('h3',{},sCur.title),h('div',{class:'ctx'},sCur.sit),h('div',{class:'ctx'},h('b',{},'Task: '),sCur.task),
+  h('div',{class:'row'},h('b',{id:'simclock',class:'big'},sLeft+'s'),h('div',{class:'bar'},h('i',{id:'simb'}))),
+  sMode==='w'?[h('textarea',{id:'simtx',rows:'8',maxlength:'1500',placeholder:'Write your answer here'}),h('small',{id:'simwc',class:'mute'},'0 words')]:h('p',{id:'simtr',class:'mute'},cc?'Live captions appear here…':'Speak now. Your recording stays on this device.'),
+  h('div',{class:'row'},h('button',{class:'pri','data-a':'finish'},'Finish now')));
+ if(sMode==='w'){const t=$('#simtx');t.oninput=()=>$('#simwc').textContent=(t.value.match(/[A-Za-z']+/g)||[]).length+' words';t.focus()}
+ sT=setInterval(()=>{sLeft--;const c=$('#simclock');if(c){c.textContent=sLeft+'s';$('#simb').style.width=Math.max(0,sLeft/secs()*100)+'%'}if(sLeft<=0)simFinish()},1000);
+ if(sMode==='s'){
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});if(!sT){st.getTracks().forEach(t=>t.stop());return}
+   const ch=[];sRec=new MediaRecorder(st);sRec.ondataavailable=e=>ch.push(e.data);
+   sRec.onstop=()=>{st.getTracks().forEach(t=>t.stop());sAUrl=URL.createObjectURL(new Blob(ch,{type:sRec.mimeType}));const a=$('#simaud');if(a){a.src=sAUrl;a.hidden=false}};sRec.start()}
+  catch(e){toast('Microphone unavailable. The timer still works.')}
+  if(cc&&sT){sCaps=new SR();sCaps.continuous=true;sCaps.interimResults=true;sCaps.lang='en-IN';let fin='';
+   sCaps.onresult=e=>{let i='';for(let k=e.resultIndex;k<e.results.length;k++){const r=e.results[k];r.isFinal?fin+=r[0].transcript+' ':i+=r[0].transcript}sSaid=fin;const t=$('#simtr');if(t)t.textContent=fin+i};
+   sCaps.onerror=()=>{};try{sCaps.start()}catch(e){}}}}
+function simFinish(){if(!sT)return;clearInterval(sT);sT=null;
+ const el=Math.round((Date.now()-sT0)/1000),tx=$('#simtx'),written=tx?tx.value:'',cc=!!sCaps;
+ if(sRec&&sRec.state==='recording')sRec.stop();if(sCaps){try{sCaps.stop()}catch(e){}}
+ setTimeout(()=>{sCaps=null;simResult(sMode==='w'?written:sSaid,Math.min(el,secs()))},cc?600:0)}
+function simScore(){const p=Math.round(sChk.filter(Boolean).length/(sChk.length||1)*100),e=$('#simsc');if(e)e.textContent=p+'%';return p}
+function simResult(text,el){const s=sCur,a=text.trim().length>2?analyze(text):null,words=(text.match(/[A-Za-z']+/g)||[]).length;
+ const auto=s.rub.map(r=>{if(!a||!r.re)return null;try{return new RegExp(r.re,'i').test(a.text)}catch(e){return null}});
+ sChk=auto.map(x=>x===true);sSaved=false;
+ const T=(v,l)=>h('div',{class:'tile'},h('b',{},v),h('small',{},l)),g=a?a.I.filter(i=>i.k==='g').length:0,t=a?a.I.filter(i=>i.k==='t').length:0;
+ put($('#simbox'),h('button',{'data-a':'back'},'← All scenarios'),h('h3',{},s.title),
+  h('div',{class:'row'},h('div',{class:'score',id:'simsc'}),h('div',{class:'tiles'},[T(words,'words'),T(el+'s','time used'),a?T(a.fills,'filler words'):'',a?T(g,'grammar flags'):'',a?T(t,'tone flags'):''])),
+  h('h3',{},'Rubric checklist'),
+  h('div',{class:'chk'},s.rub.map((r,i)=>{const c=h('input',{type:'checkbox','data-k':String(i)});c.checked=sChk[i];
+   return h('label',{},c,h('span',{},r.l,' ',auto[i]===true?h('small',{class:'ok'},'✓ found in your answer'):auto[i]===false?h('small',{},'not found automatically, tick it if you did say it'):h('small',{},'self-check'))) })),
+  a?'':h('p',{class:'mute'},'There was no text to check automatically (spoken without captions). Tick the checklist honestly, or ask a friend to listen.'),
+  h('p',{class:'mute'},'Automatic checks look for keywords, so they are a guide and not a judge.'),
+  sMode==='s'?h('audio',{id:'simaud',controls:'',hidden:''}):'',
+  a?h('details',{},h('summary',{},'Language feedback on your answer'),h('div',{id:'simlang'})):'',
+  h('details',{},h('summary',{},'See a model answer'),h('p',{},s.model),h('button',{'data-say':s.model},'🔊 Listen')),
+  h('div',{class:'row'},h('button',{class:'pri','data-a':'save'},'Save result'),h('button',{'data-a':'retry'},'Try again'),h('button',{'data-a':'next'},'Next scenario')));
+ if(a)show(a,$('#simlang'));if(sMode==='s'&&sAUrl){const au=$('#simaud');au.src=sAUrl;au.hidden=false}simScore()}
+function simSave(){if(sSaved)return toast('Already saved');const p=simScore(),b=S.sims[sCur.id]||{best:0,n:0,last:0};S.sims[sCur.id]={best:Math.max(b.best,p),n:Math.min(9999,b.n+1),last:p};sSaved=true;mark(10);toast('Saved: '+p+'%')}
+$('#simbox').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.say)return say(d.say,.85);
+ if(d.r){sRole=d.r;return simHome()}
+ if(d.s){sCur=findSc(d.s);if(!sCur)return;sMode=sCur.mode;return simDetail()}
+ if(d.m){sMode=d.m;return simDetail()}
+ if(d.a==='back'){if(sT){clearInterval(sT);sT=null;if(sRec&&sRec.state==='recording')sRec.stop();if(sCaps){try{sCaps.stop()}catch(x){}sCaps=null}}return simHome()}
+ if(d.a==='start')return simStart();if(d.a==='finish')return simFinish();if(d.a==='save')return simSave();if(d.a==='retry')return simDetail();
+ if(d.a==='next'){const L=SC(),i=L.findIndex(x=>x.id===sCur.id);sCur=L[(i+1)%L.length]||sCur;sMode=sCur.mode;return simDetail()}};
+$('#simbox').onchange=e=>{const k=e.target.dataset.k;if(k!==undefined){sChk[+k]=e.target.checked;simScore()}};
 /* lock screen with attempt delay and idle lock */
 let bad=0,idle;
 $('#unl').onclick=async()=>{const o=stored();if(!o||!o.e)return $('#lock').hidden=true;
